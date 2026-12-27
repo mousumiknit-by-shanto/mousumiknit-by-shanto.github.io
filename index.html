@@ -10,10 +10,18 @@ input,select{width:100%;padding:10px;border:1px solid #c7cede;border-radius:7px;
 .bar{height:10px;background:var(--g);border-radius:5px}#login{max-width:360px;margin:8vh auto;text-align:center}#login input{margin-bottom:10px}[hidden]{display:none!important}
 @media print{header,nav,button,.np{display:none!important}body{background:#fff}.c{padding:0}}
 </style></head><body>
+<div id="st" style="padding:20px;text-align:center;word-break:break-word">লোড হচ্ছে... (ফাইল v2)</div>
+<script>
+function note(m){var d=document.getElementById('st');d.hidden=false;d.innerHTML+='<p style="color:#b00020"></p>';d.lastChild.textContent=m}
+addEventListener('error',function(e){var t=e.target;note(t&&t.src?'লোড হয়নি: '+t.src:'Error: '+e.message+' (line '+e.lineno+')')},true);
+addEventListener('unhandledrejection',function(e){note('Error: '+(e.reason&&e.reason.message||e.reason))});
+setTimeout(function(){var a=document.getElementById('app'),l=document.getElementById('login');if(a.hidden&&l.hidden)note('১০ সেকেন্ডেও পেজ চালু হয়নি। এই পর্দার স্ক্রিনশট দিন।')},10000);
+</script>
 <div id="login" class="c" hidden><div class="logo"></div><h2>MOUSUMI KNIT FABRICS</h2><input id="u" placeholder="Username" autocapitalize="none"><input id="pw" type="password" placeholder="Password"><button id="go">Login</button></div>
 <div id="app" hidden><header><span class="logo s"></span><b>MOUSUMI KNIT FABRICS</b><button id="cp">Password</button><button id="out">Logout</button></header><nav></nav><main></main></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>window.supabase||document.write('<script src="https://unpkg.com/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"><\/script>')</script>
+<script async src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const URL_='https://itnwlhzduvrdxrlpelcm.supabase.co',KEY='sb_publishable__URmVX6rPbdVD4yg3md2mA_lQE5Viyb';
 const db=supabase.createClient(URL_,KEY),$=s=>document.querySelector(s),main=$('main');
@@ -25,7 +33,8 @@ const can=k=>me.role==='admin'||me['can_'+k];
 async function all(t){let r=[];for(let i=0;;i+=1000){const{data,error}=await db.from(t).select('*').order('id').range(i,i+999);if(error)throw error;r=r.concat(data);if(data.length<1000)return r}}
 async function run(q){const{error}=await q;if(error){alert(error.code==='23505'?'এই Challan / Code আগেই যোগ করা হয়েছে।':error.message);return false}await load();return true}
 async function load(){try{[P,X]=await Promise.all([all('parties'),all('transactions')]);if(me.role==='admin')U=(await db.from('profiles').select('*').order('username')).data||[];show()}catch(e){alert('ডেটা আনা যায়নি: '+e.message)}}
-async function start(){const{data:{session}}=await db.auth.getSession();if(session){const{data}=await db.from('profiles').select('*').eq('id',session.user.id).single();if(data?.active){me=data;$('#login').hidden=true;$('#app').hidden=false;return load()}alert('আপনার অ্যাকাউন্ট চালু নেই। Admin-কে বলুন।');await db.auth.signOut()}$('#app').hidden=true;$('#login').hidden=false}
+async function start(){try{await boot()}catch(e){note('Error: '+e.message);return}$('#st').hidden=true}
+async function boot(){const{data:{session}}=await db.auth.getSession();if(session){const{data}=await db.from('profiles').select('*').eq('id',session.user.id).single();if(data?.active){me=data;$('#login').hidden=true;$('#app').hidden=false;return load()}alert('আপনার অ্যাকাউন্ট চালু নেই। Admin-কে বলুন।');await db.auth.signOut()}$('#app').hidden=true;$('#login').hidden=false}
 const mail=u=>u.trim().toLowerCase()+'@mkf.local';
 $('#go').onclick=async()=>{const{error}=await db.auth.signInWithPassword({email:mail($('#u').value),password:$('#pw').value});error?alert('লগইন হয়নি: '+error.message):start()};
 $('#out').onclick=async()=>{await db.auth.signOut();location.reload()};

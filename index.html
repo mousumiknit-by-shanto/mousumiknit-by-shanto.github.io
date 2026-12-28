@@ -21,7 +21,7 @@ button{background:linear-gradient(100deg,#4338ca,#7e22ce)}button.red{background:
 th{background:#e0e7ff}tr:nth-child(odd) td{background:#f8faff}
 .tag{padding:2px 8px;border-radius:9px;background:#dcfce7}.tag.delivery{background:#ffedd5}.tag.yarn_out{background:#fee2e2}
 </style></head><body>
-<div id="st" style="padding:20px;text-align:center;word-break:break-word">লোড হচ্ছে... (ফাইল v5)</div>
+<div id="st" style="padding:20px;text-align:center;word-break:break-word">লোড হচ্ছে... (ফাইল v6)</div>
 <script>
 function note(m){var d=document.getElementById('st');d.hidden=false;d.innerHTML+='<p style="color:#b00020"></p>';d.lastChild.textContent=m}
 addEventListener('error',function(e){var t=e.target;note(t&&t.src?'লোড হয়নি: '+t.src:'Error: '+e.message+' (line '+e.lineno+')')},true);
@@ -29,7 +29,7 @@ addEventListener('unhandledrejection',function(e){note('Error: '+(e.reason&&e.re
 setTimeout(function(){var a=document.getElementById('app'),l=document.getElementById('login');if(a.hidden&&l.hidden)note('১০ সেকেন্ডেও পেজ চালু হয়নি। এই পর্দার স্ক্রিনশট দিন।')},10000);
 </script>
 <div id="login" class="c" hidden><div class="logo"></div><h2>MOUSUMI KNIT FABRICS</h2><input id="u" placeholder="Username" autocapitalize="none"><input id="pw" type="password" placeholder="Password"><button id="go">Login</button></div>
-<div id="app" hidden><header><span class="logo s"></span><b>MOUSUMI KNIT FABRICS</b><button id="cp">Password</button><button id="out">Logout</button></header><nav></nav><main></main></div>
+<div id="app" hidden><header><span class="logo s"></span><b>MOUSUMI KNIT FABRICS</b><button id="bu" hidden>Backup</button><button id="cp">Password</button><button id="out">Logout</button></header><nav></nav><main></main></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>window.supabase||document.write('<script src="https://unpkg.com/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"><\/script>')</script>
 <script async src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -45,11 +45,12 @@ async function all(t){let r=[];for(let i=0;;i+=1000){const{data,error}=await db.
 async function run(q){const{error}=await q;if(error){alert(error.code==='23505'?'এই Challan / Code আগেই যোগ করা হয়েছে।':error.message);return false}await load();return true}
 async function load(){try{[P,X]=await Promise.all([all('parties'),all('transactions')]);if(me.role==='admin')U=(await db.from('profiles').select('*').order('username')).data||[];show()}catch(e){alert('ডেটা আনা যায়নি: '+e.message)}}
 async function start(){try{await boot()}catch(e){note('Error: '+e.message);return}$('#st').hidden=true}
-async function boot(){const{data:{session}}=await db.auth.getSession();if(session){const{data}=await db.from('profiles').select('*').eq('id',session.user.id).single();if(data?.active){me=data;$('#login').hidden=true;$('#app').hidden=false;return load()}alert('আপনার অ্যাকাউন্ট চালু নেই। Admin-কে বলুন।');await db.auth.signOut()}$('#app').hidden=true;$('#login').hidden=false}
+async function boot(){const{data:{session}}=await db.auth.getSession();if(session){const{data}=await db.from('profiles').select('*').eq('id',session.user.id).single();if(data?.active){me=data;$('#bu').hidden=!can('backup');$('#login').hidden=true;$('#app').hidden=false;return load()}alert('আপনার অ্যাকাউন্ট চালু নেই। Admin-কে বলুন।');await db.auth.signOut()}$('#app').hidden=true;$('#login').hidden=false}
 const mail=u=>u.trim().toLowerCase()+'@mkf.local';
 $('#go').onclick=async()=>{const{error}=await db.auth.signInWithPassword({email:mail($('#u').value),password:$('#pw').value});error?alert('লগইন হয়নি: '+error.message):start()};
 $('#out').onclick=async()=>{await db.auth.signOut();location.reload()};
 $('#cp').onclick=async()=>{const p=prompt('নতুন Password (কমপক্ষে ৮ অক্ষর)');if(!p)return;if(p.length<8)return alert('৮ অক্ষরের কম');const{error}=await db.auth.updateUser({password:p});alert(error?error.message:'Password বদলেছে')};
+$('#bu').onclick=async()=>{try{const{data:u,error}=await db.from('profiles').select('*').eq('id',me.id).single();if(error)throw error;me=u;if(!u.active||!can('backup'))return alert('Backup-এর অনুমতি নেই');const d={Parties:await all('parties'),Transactions:await all('transactions')};if(me.role==='admin'){d.Users=U;d.History=(await all('history')).map(x=>({...x,old_data:JSON.stringify(x.old_data).slice(0,32000),new_data:JSON.stringify(x.new_data).slice(0,32000)}))}excel(d,'MKF-backup-'+today())}catch(e){alert('Backup হয়নি: '+e.message)}};
 const party=id=>P.find(p=>p.id==id)||{},live=()=>X.filter(x=>!x.deleted);
 const table=(h,r)=>`<div class="scroll"><table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${r.map(a=>`<tr>${a.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')||'<tr><td>কোনো তথ্য নেই</td></tr>'}</table></div>`;
 function sum(list,key){const m={};list.forEach(x=>{const k=key(x),o=m[k]||(m[k]={x,yarn_in:0,yarn_out:0,delivery:0});o[x.type]+=+x.quantity});return Object.values(m).map(o=>({...o,bal:o.yarn_in-o.yarn_out-o.delivery}))}
@@ -87,8 +88,9 @@ rows=L.map(x=>({Date:x.entry_date,Type:T[x.type],Challan:x.challan_no,Party:part
 const s=sum(L,()=>1)[0]||{yarn_in:0,yarn_out:0,delivery:0};$('#rr').innerHTML=`<h3>MKF Report: ${val('f')} থেকে ${val('t')}</h3><p>In ${num(s.yarn_in)} | Delivery ${num(s.delivery)} | Return ${num(s.yarn_out)} kg</p>`+table(['Date','Type','Challan','Party','Order','Composition','Fabric Type','Fabric','Kg','Pcs','Section'],rows.map(r=>Object.values(r).map(esc)))};
 ['f','t','rp','rt','rs'].forEach(i=>$('#'+i).onchange=draw);$('#td').onclick=()=>{$('#f').value=$('#t').value=today();draw()};$('#yr').onclick=()=>{$('#f').value=today().slice(0,4)+'-01-01';$('#t').value=today();draw()};
 $('#xl').onclick=()=>excel({Report:rows},'MKF-report');$('#pd').onclick=()=>print();draw()},
-Users(){const keys=['active','can_entry','can_edit','can_delete','can_report'];main.innerHTML=`<div class="c grid">${field('nu','নতুন Username (ইংরেজি)')}${field('nn','পুরো নাম')}${field('np','Password (৮+)','','password')}<button id="add">Employee তৈরি</button></div><div class="c">${table(['User','Active','Entry','Edit','Delete','Report'],U.map(u=>[esc(u.username),...keys.map(k=>`<input type="checkbox" aria-label="${k}" data-u="${u.id}" data-k="${k}" ${u[k]?'checked':''} ${u.role==='admin'?'disabled':''}>`)]))}</div>`;
+Users(){const keys=['active','can_entry','can_edit','can_delete','can_report','can_backup'];main.innerHTML=`<div class="c grid">${field('nu','নতুন Username (ইংরেজি)')}${field('nn','পুরো নাম')}${field('np','Password (৮+)','','password')}<button id="add">Employee তৈরি</button></div><div class="c">${table(['User','Active','Entry','Edit','Delete','Report','Backup',''],U.map(u=>[esc(u.username),...keys.map(k=>`<input type="checkbox" aria-label="${k}" data-u="${u.id}" data-k="${k}" ${u[k]?'checked':''} ${u.role==='admin'?'disabled':''}>`),u.role==='admin'?'':`<button class="red" data-r="${u.id}">Remove</button>`]))}</div>`;
 main.querySelectorAll('[data-u]').forEach(c=>c.onchange=()=>run(db.from('profiles').update({[c.dataset.k]:c.checked}).eq('id',c.dataset.u)));
+main.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const u=U.find(x=>x.id===b.dataset.r);confirm(u.username+' কে স্থায়ীভাবে মুছবেন?')&&run(db.rpc('delete_user',{uid:u.id}))});
 $('#add').onclick=async()=>{const n=val('nu').toLowerCase(),pw=$('#np').value,full=val('nn');if(!/^[a-z0-9._-]{3,}$/.test(n)||pw.length<8)return alert('Username ৩+ অক্ষর, Password ৮+ অক্ষর দিন');if(U.filter(u=>u.active).length>=11)return alert('১০ জন Employee পূর্ণ');
 const tmp=supabase.createClient(URL_,KEY,{auth:{persistSession:false,autoRefreshToken:false,storageKey:'tmp'}});const{data,error}=await tmp.auth.signUp({email:mail(n),password:pw});if(error)return alert(error.message);run(db.from('profiles').update({active:true,full_name:full}).eq('id',data.user.id))}},
 async History(){const{data,error}=await db.from('history').select('*').order('id',{ascending:false}).limit(200);main.innerHTML=`<div class="c"><button id="bk">সম্পূর্ণ Backup (Excel)</button><p>Backup থেকে ফেরত আনুন (Restore):<input type="file" id="rf" accept=".xlsx"></p></div><div class="c">${error?esc(error.message):table(['সময়','কে','কাজ','আগে','পরে'],data.map(h=>[new Date(h.changed_at).toLocaleString(),esc(U.find(u=>u.id===h.user_id)?.username),h.action+' '+h.table_name,esc(JSON.stringify(h.old_data)),esc(JSON.stringify(h.new_data))]))}</div>`;

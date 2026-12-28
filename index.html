@@ -21,7 +21,7 @@ button{background:linear-gradient(100deg,#4338ca,#7e22ce)}button.red{background:
 th{background:#e0e7ff}tr:nth-child(odd) td{background:#f8faff}
 .tag{padding:2px 8px;border-radius:9px;background:#dcfce7}.tag.delivery{background:#ffedd5}.tag.yarn_out{background:#fee2e2}
 </style></head><body>
-<div id="st" style="padding:20px;text-align:center;word-break:break-word">লোড হচ্ছে... (ফাইল v4)</div>
+<div id="st" style="padding:20px;text-align:center;word-break:break-word">লোড হচ্ছে... (ফাইল v5)</div>
 <script>
 function note(m){var d=document.getElementById('st');d.hidden=false;d.innerHTML+='<p style="color:#b00020"></p>';d.lastChild.textContent=m}
 addEventListener('error',function(e){var t=e.target;note(t&&t.src?'লোড হয়নি: '+t.src:'Error: '+e.message+' (line '+e.lineno+')')},true);
@@ -91,8 +91,22 @@ Users(){const keys=['active','can_entry','can_edit','can_delete','can_report'];m
 main.querySelectorAll('[data-u]').forEach(c=>c.onchange=()=>run(db.from('profiles').update({[c.dataset.k]:c.checked}).eq('id',c.dataset.u)));
 $('#add').onclick=async()=>{const n=val('nu').toLowerCase(),pw=$('#np').value,full=val('nn');if(!/^[a-z0-9._-]{3,}$/.test(n)||pw.length<8)return alert('Username ৩+ অক্ষর, Password ৮+ অক্ষর দিন');if(U.filter(u=>u.active).length>=11)return alert('১০ জন Employee পূর্ণ');
 const tmp=supabase.createClient(URL_,KEY,{auth:{persistSession:false,autoRefreshToken:false,storageKey:'tmp'}});const{data,error}=await tmp.auth.signUp({email:mail(n),password:pw});if(error)return alert(error.message);run(db.from('profiles').update({active:true,full_name:full}).eq('id',data.user.id))}},
-async History(){const{data,error}=await db.from('history').select('*').order('id',{ascending:false}).limit(200);main.innerHTML=`<div class="c"><button id="bk">সম্পূর্ণ Backup (Excel)</button></div><div class="c">${error?esc(error.message):table(['সময়','কে','কাজ','আগে','পরে'],data.map(h=>[new Date(h.changed_at).toLocaleString(),esc(U.find(u=>u.id===h.user_id)?.username),h.action+' '+h.table_name,esc(JSON.stringify(h.old_data)),esc(JSON.stringify(h.new_data))]))}</div>`;
-$('#bk').onclick=async()=>{try{const h=(await all('history')).map(x=>({...x,old_data:JSON.stringify(x.old_data).slice(0,32000),new_data:JSON.stringify(x.new_data).slice(0,32000)}));excel({Parties:await all('parties'),Transactions:await all('transactions'),Users:U,History:h},'MKF-backup-'+today())}catch(e){alert(e.message)}}}};
+async History(){const{data,error}=await db.from('history').select('*').order('id',{ascending:false}).limit(200);main.innerHTML=`<div class="c"><button id="bk">সম্পূর্ণ Backup (Excel)</button><p>Backup থেকে ফেরত আনুন (Restore):<input type="file" id="rf" accept=".xlsx"></p></div><div class="c">${error?esc(error.message):table(['সময়','কে','কাজ','আগে','পরে'],data.map(h=>[new Date(h.changed_at).toLocaleString(),esc(U.find(u=>u.id===h.user_id)?.username),h.action+' '+h.table_name,esc(JSON.stringify(h.old_data)),esc(JSON.stringify(h.new_data))]))}</div>`;
+$('#rf').onchange=e=>e.target.files[0]&&restore(e.target.files[0]);$('#bk').onclick=async()=>{try{const h=(await all('history')).map(x=>({...x,old_data:JSON.stringify(x.old_data).slice(0,32000),new_data:JSON.stringify(x.new_data).slice(0,32000)}));excel({Parties:await all('parties'),Transactions:await all('transactions'),Users:U,History:h},'MKF-backup-'+today())}catch(e){alert(e.message)}}}};
+async function restore(file){try{const w=XLSX.read(await file.arrayBuffer()),get=n=>w.Sheets[n]?XLSX.utils.sheet_to_json(w.Sheets[n],{defval:''}):[];
+if(!w.Sheets.Parties&&!w.Sheets.Transactions)return alert('এটি MKF Backup ফাইল নয়');
+const bp=get('Parties'),bt=get('Transactions').filter(x=>String(x.deleted).toLowerCase()!=='true');
+if(!confirm(`Party ${bp.length}টি, Entry ${bt.length}টি। ফেরত আনবেন?`))return;
+const low=c=>String(c).trim().toLowerCase();let cur=await all('parties');const have=new Set(cur.map(p=>low(p.code)));
+const np=bp.filter(p=>!have.has(low(p.code))).map(p=>({code:String(p.code),name:String(p.name),phone:String(p.phone),address:String(p.address),notes:String(p.notes)}));
+if(np.length){const{error}=await db.from('parties').insert(np);if(error)throw error;cur=await all('parties')}
+const id={};bp.forEach(p=>{const n=cur.find(c=>low(c.code)===low(p.code));if(n)id[p.id]=n.id});
+const F=['section','type','entry_date','challan_no','party_id','buyer_order','yarn_composition','fabric_type','fabric_description','quantity','pcs'];
+const clean=(x,pid)=>({section:x.section||'knitting',type:x.type,entry_date:x.entry_date,challan_no:String(x.challan_no??''),party_id:pid,buyer_order:String(x.buyer_order??''),yarn_composition:String(x.yarn_composition??''),fabric_type:String(x.fabric_type??''),fabric_description:String(x.fabric_description??''),quantity:+x.quantity||0,pcs:+x.pcs||0});
+const key=o=>JSON.stringify(F.map(f=>o[f])),count={};(await all('transactions')).filter(x=>!x.deleted).forEach(x=>{const k=key(clean(x,x.party_id||null));count[k]=(count[k]||0)+1});
+const add=bt.map(x=>{if(x.party_id&&!id[x.party_id])throw Error('Party পাওয়া যায়নি, Entry '+x.id);return clean(x,x.party_id?id[x.party_id]:null)}).filter(o=>{const k=key(o);if(count[k]){count[k]--;return false}return true});
+for(let i=0;i<add.length;i+=500){const{error}=await db.from('transactions').insert(add.slice(i,i+500));if(error)throw error}
+alert(`ফেরত এসেছে: Party ${np.length}টি, Entry ${add.length}টি`);await load()}catch(e){alert('Restore শেষ হয়নি: '+e.message)}}
 function excel(sheets,name){const w=XLSX.utils.book_new();for(const[n,r]of Object.entries(sheets))XLSX.utils.book_append_sheet(w,XLSX.utils.json_to_sheet(r),n);XLSX.writeFile(w,name+'.xlsx')}
 start();
 </script></body></html>
